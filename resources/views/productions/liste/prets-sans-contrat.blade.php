@@ -1,0 +1,30 @@
+{{-- Anciens prêts non transmis : leur contrat est créé quand l'agent ouvre la page de signature. --}}
+@if ($pretsSansContrat->isNotEmpty())
+    <details class="card" id="prets-sans-contrat">
+        <summary class="card-body">{{ $pretsSansContrat->count() }} ancien{{ $pretsSansContrat->count() > 1 ? 's prêts' : ' prêt' }} non transmis, encore sans contrat</summary>
+        <div class="card-body pt-0 table-responsive" style="max-height: 400px">
+            <table class="table align-middle mb-0">
+                <thead class="table-light"><tr><th>N° prêt</th><th>Souscripteur</th><th>Saisi le</th><th class="text-end">Montant</th><th>Actions</th></tr></thead>
+                <tbody>
+                    @foreach ($pretsSansContrat as $pret)
+                        <tr>
+                            <td>{{ $pret->id }}</td>
+                            <td>{{ $pret->adherent->nom ?? '' }} {{ $pret->adherent->prenom ?? '' }}</td>
+                            <td>{{ $pret->saisiele ? \Illuminate\Support\Carbon::parse($pret->saisiele)->format('d/m/Y') : '' }}</td>
+                            <td class="text-end">{{ is_numeric($pret->montantpret) ? number_format((float) $pret->montantpret, 0, ',', ' ') : '' }}</td>
+                            <td>
+                                <div class="d-flex order-actions">
+                                    <a href="{{ route('epret.show', $pret->id) }}" title="Voir"><i class='bx bxs-show'></i></a>
+                                    @unless ($rapport ?? false)
+                                        <a href="{{ route('epret.edit', $pret->id) }}" class="ms-3" title="Modifier"><i class='bx bxs-edit'></i></a>
+                                        @include('productions.liste.supprimer-pret')
+                                    @endunless
+                                </div>
+                            </td>
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    </details>
+@endif

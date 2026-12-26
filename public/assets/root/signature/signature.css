@@ -1,0 +1,70 @@
+/* Page « Signature et pièces » du commercial. */
+.sig { --vert: #076633; --vert-clair: #e9f4ee; --orange: #f39200; --trait: #dfe5e2; --gris: #66716b; color: #1f2a25; }
+.sig [hidden] { display: none !important; }
+.sig .card { border: 1px solid var(--trait); border-radius: 12px; box-shadow: none; }
+.sig h4, .sig h5 { font-weight: 600; }
+.sig .aide { color: var(--gris); font-size: .9rem; }
+
+.sig-btn { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 42px; padding: .5rem 1.1rem; border-radius: 8px; border: 1px solid var(--vert); background: #fff; color: var(--vert); font-weight: 500; text-decoration: none; cursor: pointer; }
+.sig-btn:hover { background: var(--vert-clair); color: var(--vert); }
+.sig-btn.plein { background: var(--vert); color: #fff; }
+.sig-btn.plein:hover { background: #05502a; color: #fff; }
+.sig-btn.danger { border-color: transparent; color: #b3261e; }
+.sig-btn.danger:hover { background: #fdeceb; }
+.sig-btn:disabled { background: #e6e9e7; border-color: #e6e9e7; color: #66716b; cursor: not-allowed; }
+.sig-btn:focus-visible, .sig .modes input:focus-visible + label, .sig .depot:focus-within { outline: 3px solid rgba(7, 102, 51, .35); outline-offset: 2px; }
+
+/* Choix du mode */
+.sig .modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: .75rem; }
+.sig .modes input { position: absolute; opacity: 0; pointer-events: none; }
+.sig .modes label { display: block; height: 100%; padding: .9rem; border: 1px solid var(--trait); border-radius: 10px; cursor: pointer; }
+.sig .modes label:hover { border-color: var(--vert); }
+.sig .modes i { display: block; font-size: 1.6rem; color: var(--vert); margin-bottom: .35rem; }
+.sig .modes strong { display: block; font-weight: 600; line-height: 1.25; }
+.sig .modes small { color: var(--gris); line-height: 1.3; display: block; margin-top: .2rem; }
+.sig .modes input:checked + label { border-color: var(--vert); background: var(--vert-clair); box-shadow: inset 0 0 0 1px var(--vert); }
+
+/* QR code */
+.sig .qr { display: grid; grid-template-columns: 250px 1fr; gap: 1.5rem; align-items: center; }
+.sig #qr-image { min-height: 240px; display: grid; place-items: center; border: 1px solid var(--trait); border-radius: 10px; }
+.sig #qr-image svg { max-width: 100%; height: auto; }
+.sig .suivi { list-style: none; margin: 0 0 1rem; padding: 0; }
+.sig .suivi li { position: relative; padding: 0 0 1rem 2rem; color: var(--gris); }
+.sig .suivi li::before { content: ''; position: absolute; left: 0; top: .15rem; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--trait); background: #fff; z-index: 1; }
+.sig .suivi li:not(:last-child)::after { content: ''; position: absolute; left: 8px; top: 1rem; bottom: 0; width: 2px; background: var(--trait); }
+.sig .suivi li.fait { color: inherit; }
+.sig .suivi li.fait::before { background: var(--vert); border-color: var(--vert); }
+.sig .suivi li.actif { color: inherit; font-weight: 600; }
+.sig .suivi li.actif::before { border-color: var(--orange); }
+
+/* Signature à l'écran */
+.sig #zone { width: 100%; height: 260px; border: 2px dashed #9ab5a6; border-radius: 10px; touch-action: none; display: block; background: #fff; cursor: crosshair; }
+
+/* Dépôt de fichiers */
+.sig .depot { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .25rem; min-height: 150px; padding: 1rem; border: 2px dashed #b9cabf; border-radius: 10px; text-align: center; cursor: pointer; overflow: hidden; }
+.sig .depot:hover, .sig .depot.survol { border-color: var(--vert); background: var(--vert-clair); }
+.sig .depot input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+.sig .depot i { font-size: 1.7rem; color: var(--vert); }
+.sig .depot img { max-width: 100%; max-height: 130px; border-radius: 6px; }
+.sig .depot.rempli { border-style: solid; border-color: var(--vert); }
+.sig .depot .nom { font-size: .85rem; color: var(--gris); overflow-wrap: anywhere; }
+
+.sig .apercu-pdf { width: 100%; height: 520px; border: 1px solid var(--trait); border-radius: 8px; }
+.sig .apercu-pdf.petit { height: 380px; }
+
+/* Récapitulatif */
+.sig .recap { position: sticky; top: 80px; }
+.sig .recap dl { margin: 0; }
+.sig .recap dl div { display: flex; justify-content: space-between; gap: 1rem; padding: .35rem 0; }
+.sig .recap dt { font-weight: 400; color: var(--gris); }
+.sig .recap dd { margin: 0; font-weight: 600; text-align: right; }
+.sig .pieces { list-style: none; margin: 1rem 0; padding: 1rem 0 0; border-top: 1px solid var(--trait); }
+.sig .pieces li { display: flex; align-items: center; gap: .6rem; padding: .3rem 0; }
+.sig .pieces i { font-size: 1.35rem; color: var(--orange); }
+.sig .pieces .ok i { color: var(--vert); }
+.sig .pieces span:last-child { margin-left: auto; font-size: .85rem; color: var(--gris); }
+
+@media (max-width: 767px) {
+    .sig .qr { grid-template-columns: 1fr; }
+    .sig .recap { position: static; }
+}
