@@ -1,6 +1,6 @@
 {{-- Anciens prêts non transmis : leur contrat est créé quand l'agent ouvre la page de signature. --}}
 @if ($pretsSansContrat->isNotEmpty())
-    <details class="card" id="prets-sans-contrat">
+    <details class="card" id="prets-sans-contrat" {{ $filtre->numero !== null ? 'open' : '' }}>
         <summary class="card-body">{{ $pretsSansContrat->count() }} ancien{{ $pretsSansContrat->count() > 1 ? 's prêts' : ' prêt' }} non transmis, encore sans contrat</summary>
         <div class="card-body pt-0 table-responsive" style="max-height: 400px">
             <table class="table align-middle mb-0">
@@ -15,10 +15,12 @@
                             <td>
                                 <div class="d-flex order-actions">
                                     <a href="{{ route('epret.show', $pret->id) }}" title="Voir"><i class='bx bxs-show'></i></a>
-                                    @unless ($rapport ?? false)
+                                    @if ((int) $pret->etat === 4 && ! ($rapport ?? false))
+                                        <span class="ms-3 text-muted" title="Un prêt rejeté ne peut plus être modifié"><i class='bx bxs-lock-alt'></i></span>
+                                    @elseif (! ($rapport ?? false))
                                         <a href="{{ route('epret.edit', $pret->id) }}" class="ms-3" title="Modifier"><i class='bx bxs-edit'></i></a>
                                         @include('productions.liste.supprimer-pret')
-                                    @endunless
+                                    @endif
                                 </div>
                             </td>
                         </tr>

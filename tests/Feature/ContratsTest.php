@@ -462,4 +462,113 @@ class ContratsTest extends TestCase
         $this->assertSame([null, '2701020304'], array_values(Assurer::find(1)->only(['filiation', 'telephone'])));
         $this->assertSame([15000.0, 10000.0], $montants());
     }
+
+    public function test_recherche_par_numero_de_contrat_ou_de_pret(): void
+    {
+        $this->contrat(1);
+        $this->contrat(40);
+        $this->contrat(3, ['codeproduit' => 'loyemp', 'pretconnexe' => 40]);
+        $this->contrat(140);
+        $this->contrat(5, ['pretconnexe' => 40]); // autre produit : pretconnexe ne compte pas
+        $this->contrat(6, ['saisiepar' => 8]);
+        Pret::create(['id' => 40, 'codeadherent' => 3, 'saisiepar' => 7, 'partenaire' => 'PAMFCI', 'etat' => 1]);
+        Pret::create(['id' => 77, 'codeadherent' => 1, 'saisiepar' => 7, 'partenaire' => 'PAMFCI', 'etat' => 1]);
+
+        foreach (['1' => [1], '40' => [3, 40], '+40+' => [3, 40], '3' => [3], '4' => [], '6' => [], '1abc' => [], 'abc' => [], '77' => [], '40&produit=loyemp' => [3], '1&etape=2' => [], '' => [1, 3, 5, 40, 140]] as $numero => $attendus) {
+            $this->assertSame($attendus, $this->affiches("/production/index?numero=$numero"), "numéro $numero");
+        }
+
+        // Ancien prêt sans contrat : trouvé par son numéro, liste ouverte.
+        $page = $this->get('/production/index?produit=loyemp&numero=77')->assertSee('value="77"', false)->assertSee('id="prets-sans-contrat" open', false);
+        $this->assertSame([77], $page->viewData('pretsSansContrat')->pluck('id')->all());
+        foreach (['40', '77abc'] as $numero) {
+            $this->assertCount(0, $this->get("/production/index?numero=$numero")->viewData('pretsSansContrat'));
+        }
+
+        // Même filtre dans le rapport et ses extractions.
+        $this->connecter(7, 'MANAGER');
+        $this->assertSame([6], $this->affiches('/report/eSouscription?numero=6'));
+        $csv = trim($this->get('/report/extraction?format=csv&numero=40')->assertOk()->streamedContent());
+        $this->assertCount(3, explode("\n", $csv));
+    }
+
+    public function test_bouton_modifier_sur_les_fiches(): void
+    {
+        $this->contrat(1);
+        $this->contrat(3, ['codeproduit' => 'loyemp', 'pretconnexe' => 40]);
+        Pret::create(['id' => 40, 'codeadherent' => 3, 'saisiepar' => 7, 'partenaire' => 'PAMFCI', 'etat' => 1]);
+        $fiches = ['/production/show/1' => '/production/edit/1', '/epret/show/40' => '/epret/edit/40'];
+
+        foreach ([1 => 'assertSee', 4 => 'assertSee', 2 => 'assertDontSee', 3 => 'assertDontSee'] as $etape => $verifier) {
+            Contrat::query()->update(['etape' => $etape]);
+            foreach ($fiches as $fiche => $modifier) {
+                $this->get($fiche)->assertOk()->$verifier($modifier);
+            }
+        }
+
+        // Un manager consulte sans modifier.
+        Contrat::query()->update(['etape' => 1]);
+        $this->connecter(8, 'MANAGER');
+        foreach ($fiches as $fiche => $modifier) {
+            $this->get($fiche)->assertOk()->assertDontSee($modifier);
+        }
+    }
+
+    public function test_dossier_transmis_refuse_par_le_serveur(): void
+    {
+        $this->contrat(1);
+        $this->contrat(3, ['codeproduit' => 'loyemp', 'pretconnexe' => 40]);
+        Pret::create(['id' => 40, 'codeadherent' => 3, 'saisiepar' => 7, 'partenaire' => 'PAMFCI', 'etat' => 1]);
+        Assurer::create(['id' => 5, 'nom' => 'KONE', 'codeadherent' => 1, 'codecontrat' => 1]);
+        Beneficiaire::create(['id' => 1, 'nom' => 'YAO', 'codeadherent' => 1, 'codecontrat' => 1]);
+        Beneficiaire::create(['id' => 2, 'nom' => 'YAO', 'codepret' => 40]);
+        $document = TblDocument::create(['codecontrat' => 1, 'libelle' => 'RIB']);
+
+        $actions = [
+            '/production/update/1' => ['capital' => 9], '/epret/update/40' => [], '/production/update/adherent/1' => ['nom' => 'X'], '/epret/update/adherent/3' => ['nom' => 'X'],
+            '/production/store/assure' => ['contrat' => 1] + $this->assure(), '/production/assures/update/5' => $this->assure(), '/production/deleteassure/5' => [], '/shared/update/assuree/5' => $this->assure(),
+            '/production/store/benef' => ['contrat' => 1], '/production/update/benef/1' => [], '/production/update/benef/2' => [], '/production/delete/beneficiaire/1' => [], '/epret/store/benef' => ['pret_id' => 40],
+            '/production/beneficiaires/addBenefType1' => [], '/production/update/benefire/9' => ['contrat_id' => 1], '/production/update/benefDeces/9' => ['contrat_id' => 1],
+            '/production/store/document' => ['contrat' => 1], '/production/store/document/pret' => ['pret' => 40], "/production/destroy/document/$document->id" => [],
+        ];
+        $etat = fn () => array_map(fn ($t) => DB::table($t)->get()->toArray(), ['tblcontrat', 'tblprets', 'tbladherent', 'tblassure', 'tblbeneficiaire', 'tbldocuments']);
+        $message = 'Ce contrat est déjà transmis. Il ne peut plus être modifié.';
+
+        foreach ([2, 3] as $etape) {
+            Contrat::query()->update(['etape' => $etape]);
+            $avant = $etat();
+            foreach ($actions as $url => $donnees) {
+                $this->assertSame(['error', $message], [($json = $this->post($url, $donnees)->assertOk()->json())['type'], $json['message']], $url);
+            }
+            $this->assertEquals($avant, $etat());
+
+            $this->followingRedirects()->get('/production/edit/1')->assertOk()->assertSee($message);
+            $this->get('/production/edit/1')->assertRedirect('/production/show/1');
+            $this->get('/epret/edit/40')->assertRedirect('/epret/show/40');
+            $this->get('/production/edit/3')->assertRedirect('/epret/show/40');
+        }
+
+        Schema::create((new \App\Models\TblAgence)->getTable(), fn ($table) => $table->text('NOM_LONG')->nullable());
+
+        // Saisi ou rejeté : modifiable.
+        foreach ([1, 4] as $etape) {
+            Contrat::query()->update(['etape' => $etape]);
+            $this->get('/production/edit/1')->assertOk();
+            $this->get('/epret/edit/40')->assertOk();
+            $this->post('/production/update/1', ['capital' => 1000000])->assertJson(['type' => 'success']);
+            $this->post('/production/store/assure', ['contrat' => 1] + $this->assure())->assertJson(['type' => 'success']);
+        }
+
+        // Un autre agent est refusé avant tout, sans apprendre l'état du dossier.
+        Contrat::query()->update(['etape' => 2]);
+        $this->connecter(8, 'MANAGER');
+        $this->get('/production/edit/1')->assertForbidden();
+        $this->post('/production/update/1')->assertForbidden();
+
+        // Prêt rejeté sans contrat : cadenas dans la liste, message exact.
+        $this->connecter(7, 'CONSEILLER');
+        Pret::create(['id' => 90, 'codeadherent' => 1, 'saisiepar' => 7, 'partenaire' => 'PAMFCI', 'etat' => 4]);
+        $this->get('/production/index')->assertSee('Un prêt rejeté ne peut plus être modifié')->assertDontSee('/epret/edit/90');
+        $this->post('/epret/update/90')->assertJson(['message' => 'Ce prêt a été rejeté. Il ne peut plus être modifié.']);
+    }
 }

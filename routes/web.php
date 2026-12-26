@@ -237,8 +237,8 @@ Route::prefix('epret')->name('epret.')->group(function(){
         Route::get('/show/{id}', [EpretController::class, 'show'])->name('show')->middleware('dossier:pret');
         Route::get('/generateBu', [EpretController::class, 'generateBu'])->name('generateBu');
         Route::get('/printLoanBia/{idPret}', [EpretController::class, 'printLoanBia'])->name('printLoanBia')->middleware('dossier:pret');
-        Route::get('/edit/{id}', [EpretController::class, 'edit'])->name('edit')->middleware('dossier:pret,modifier');
-        Route::post('/update/{id}', [EpretController::class, 'update'])->name('update')->middleware('dossier:pret,modifier');
+        Route::get('/edit/{id}', [EpretController::class, 'edit'])->name('edit')->middleware('dossier:pret,modifier,ouvert');
+        Route::post('/update/{id}', [EpretController::class, 'update'])->name('update')->middleware('dossier:pret,modifier,ouvert');
         Route::post('/trans-pret/{id}', [EpretController::class, 'transmettrePret'])->name('transmettrePret')->middleware('dossier:pret,modifier');
         Route::post('/destroy/{id}', [EpretController::class, 'destroy'])->name('destroy')->middleware('dossier:pret,modifier');
 
@@ -260,8 +260,8 @@ Route::prefix('production')->name('prod.')->group(function(){
         Route::get('/index', [ProductionController::class, 'index'])->name('index');
         Route::get('/show/{id}', [ProductionController::class, 'show'])->name('show')->middleware('dossier:contrat');
         Route::post('/transmettreContrat/{id}', [ProductionController::class, 'transmettreContrat'])->name('transmettreContrat')->middleware('dossier:contrat,modifier');
-        Route::get('/edit/{id}', [ProductionController::class, 'edit'])->name('edit')->middleware('dossier:contrat,modifier');
-        Route::post('/update/{id}', [ProductionController::class, 'update'])->name('contrat.update')->middleware('dossier:contrat,modifier');
+        Route::get('/edit/{id}', [ProductionController::class, 'edit'])->name('edit')->middleware('dossier:contrat,modifier,ouvert');
+        Route::post('/update/{id}', [ProductionController::class, 'update'])->name('contrat.update')->middleware('dossier:contrat,modifier,ouvert');
         Route::get('/create/stepProduct', [ProductionController::class, 'stepProduct'])->name('stepProduct');
         Route::get('/create/add/{codeproduit}', [ProductionController::class, 'create'])->name('create');
         Route::post('/store', [ProductionController::class, 'store'])->name('store');

@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\Gate;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Adhérent, assurés, bénéficiaires et documents : seul le créateur du dossier peut les modifier.
+ * Adhérent, assurés, bénéficiaires et documents : seul le créateur du dossier peut les modifier, avant la transmission.
  * « proprietaire:type » lit le numéro dans l'adresse, « proprietaire:type,champ » dans le formulaire.
  */
 class ProprietaireDossier
@@ -29,6 +29,14 @@ class ProprietaireDossier
         $dossiers = $this->dossiers($type, $id);
         abort_if($dossiers->isEmpty(), 404);
         $dossiers->each(fn (Contrat|Pret|Adherent $dossier) => Gate::authorize('modifier-dossier', $dossier));
+
+        foreach ($dossiers->reject(fn ($dossier) => $dossier instanceof Adherent) as $dossier) {
+            $dossier = $dossier instanceof Pret ? Dossier::pret($dossier) : Dossier::contrat($dossier);
+
+            if ($refus = $dossier->refusModification()) {
+                return response()->json(['type' => 'error', 'success' => false, 'urlback' => '', 'message' => $refus, 'code' => 422]);
+            }
+        }
 
         return $next($request);
     }

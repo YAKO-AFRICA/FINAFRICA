@@ -69,6 +69,7 @@ class FiltreContrats
         'details' => 'Détails',
     ];
 
+    public readonly ?string $numero;
     public readonly ?string $produit;
     public readonly ?string $etape;
     public readonly ?string $souscripteur;
@@ -86,6 +87,7 @@ class FiltreContrats
             $dates = array_reverse($dates);
         }
 
+        $this->numero = $this->texte($request, 'numero');
         $this->produit = $this->texte($request, 'produit');
         $this->etape = isset(self::STATUTS[$etape]) ? $etape : null;
         $this->souscripteur = $this->texte($request, 'souscripteur');
@@ -97,6 +99,10 @@ class FiltreContrats
     public function sansStatut(Builder $contrats): Builder
     {
         return $this->communs($contrats)
+            ->when($this->numero !== null, fn (Builder $q) => $this->numeroValide()
+                ? $q->where(fn (Builder $c) => $c->where('id', $this->numero)
+                    ->orWhere(fn (Builder $p) => $p->where('codeproduit', Dossier::PRODUIT_PRET)->where('pretconnexe', $this->numero)))
+                : $q->whereIn('id', []))
             ->when($this->produit !== null, fn (Builder $q) => $q->where('codeproduit', $this->produit));
     }
 
@@ -121,11 +127,12 @@ class FiltreContrats
     {
         $estPret = $this->produit === null || strcasecmp($this->produit, Dossier::PRODUIT_PRET) === 0;
 
-        if (! $estPret || in_array($this->etape, ['2', '3'], true)) {
+        if (! $estPret || in_array($this->etape, ['2', '3'], true) || ($this->numero !== null && ! $this->numeroValide())) {
             return collect();
         }
 
         $prets = $this->communs($prets)
+            ->when($this->numero !== null, fn (Builder $q) => $q->where('id', $this->numero))
             ->where(fn (Builder $q) => $q->whereNull('etat')->orWhereNotIn('etat', [2, 3]))
             ->when($this->etape !== null, fn (Builder $q) => $q->where('etat', $this->etape))
             ->with('adherent')
@@ -153,6 +160,12 @@ class FiltreContrats
     public static function colonnesChoisies(): array
     {
         return array_intersect_key(self::COLONNES, array_flip((array) session('activeColumns', [])));
+    }
+
+    /** Sans ce contrôle, MySQL lirait « 52abc » comme 52. */
+    private function numeroValide(): bool
+    {
+        return ctype_digit((string) $this->numero);
     }
 
     private function communs(Builder $requete): Builder

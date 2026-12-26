@@ -231,4 +231,133 @@ class PretTest extends TestCase
         $this->post('/epret/store', $this->saisie())->assertJson(['type' => 'success']);
         $this->post('/epret/trans-pret/1')->assertJson(['type' => 'error']);
     }
+
+    private function ancienPret(int $id, array $plus = []): void
+    {
+        Adherent::create(['id' => $id, 'nom' => "CLIENT$id", 'prenom' => 'Jean']);
+        Assurer::create(['id' => $id, 'codeadherent' => $id, 'nom' => "CLIENT$id"]);
+        Pret::create($plus + ['id' => $id, 'codeadherent' => $id, 'etat' => 1, 'saisiepar' => 7, 'partenaire' => 'PAMFCI', 'saisiele' => '2025-03-04 10:00:00', 'montantpret' => 1000000, 'prime' => 5000]);
+    }
+
+    private function convertir(): \Illuminate\Testing\PendingCommand
+    {
+        return $this->artisan('prets:convertir --executer')->expectsConfirmation('Avez-vous sauvegardé la base, et voulez-vous créer ces contrats ?', 'yes');
+    }
+
+    private function supprimerTraces(): void
+    {
+        File::delete(File::glob(storage_path('app/prets-convertis-' . now()->format('Y-m-d') . '-*.csv')));
+    }
+
+    public function test_conversion_des_anciens_prets(): void
+    {
+        \Illuminate\Support\Carbon::setTestNow('2001-01-01 08:00:00'); // nom de trace propre au test
+        $this->ancienPret(10);
+        $this->ancienPret(11, ['etat' => null, 'saisiepar' => 8]);
+        Beneficiaire::create(['nom' => 'YAO', 'codepret' => 10]);
+        TblDocument::create(['libelle' => 'RIB', 'filename' => 'rib.pdf', 'codePret' => 10]);
+        // Non convertis : transmis, mis en place, rejeté, déjà lié, autre partenaire, sans adhérent, adhérent partagé.
+        $this->ancienPret(20, ['etat' => 2]);
+        $this->ancienPret(21, ['etat' => 3]);
+        $this->ancienPret(22, ['etat' => 4]);
+        $this->ancienPret(23);
+        Contrat::create(['id' => 51, 'codeproduit' => 'loyemp', 'pretconnexe' => 23, 'etape' => 1, 'codeadherent' => 23]);
+        $this->ancienPret(24, ['partenaire' => 'AUTRE']);
+        $this->ancienPret(25, ['codeadherent' => 999]);
+        $this->ancienPret(26);
+        $this->ancienPret(27, ['codeadherent' => 26]);
+        Adherent::create(['id' => 99, 'nom' => 'DEJA CLIENT']);
+        $this->ancienPret(28, ['codeadherent' => 99]);
+
+        $avant = [Contrat::all()->toArray(), Assurer::all()->toArray(), Pret::all()->toArray()];
+        $etat = fn () => [Contrat::all()->toArray(), Assurer::all()->toArray(), Pret::all()->toArray()];
+
+        $this->artisan('prets:convertir')->expectsOutputToContain('Simulation')->assertExitCode(0)->run();
+        $this->assertSame($avant, $etat());
+        $this->artisan('prets:convertir --executer')->expectsConfirmation('Avez-vous sauvegardé la base, et voulez-vous créer ces contrats ?', 'no')->assertExitCode(0)->run();
+        $this->assertSame($avant, $etat());
+
+        $this->convertir()
+            ->expectsTable(['Raison', 'Prêts', 'Numéros'], [['Prêt rejeté', 1, '22'], ['Adhérent introuvable', 1, '25'], ['Adhérent partagé avec un autre prêt ou contrat', 3, '26, 27, 28']])
+            ->expectsOutputToContain('2 contrat(s) créé(s)')->assertExitCode(0)->run();
+
+        $this->assertSame([50, 51, 52, 53], Contrat::orderBy('id')->pluck('id')->all());
+        $lire = fn (int $id) => array_map('strval', array_values(Contrat::find($id)->only(['pretconnexe', 'etape', 'saisiepar', 'saisiele', 'codeproduit', 'codeadherent', 'transmisle'])));
+        $this->assertSame(['10', '1', '7', '2025-03-04 10:00:00', 'loyemp', '10', ''], $lire(52));
+        $this->assertSame(['11', '1', '8', '2025-03-04 10:00:00', 'loyemp', '11', ''], $lire(53));
+        $this->assertSame(['52', '52', '52'], array_map('strval', [Beneficiaire::value('codecontrat'), TblDocument::value('codecontrat'), Assurer::find(10)->codecontrat]));
+        $this->assertSame([10, 11], Assurer::whereNotNull('codecontrat')->pluck('id')->all());
+        $this->assertSame($avant[2], Pret::all()->toArray());
+
+        $trace = File::get(storage_path('app/prets-convertis-2001-01-01-080000.csv'));
+        $this->assertStringContainsString('10;52;', $trace);
+        $this->assertStringContainsString('11;53;', $trace);
+
+        // Second lancement : aucun doublon. La liste à part ne montre plus que les prêts écartés.
+        $this->artisan('prets:convertir --executer')->expectsOutputToContain('Aucun prêt à convertir')->assertExitCode(0)->run();
+        $this->assertSame(4, Contrat::count());
+        $reste = (new \App\Support\FiltreContrats(new \Illuminate\Http\Request))->pretsSansContrat(Pret::where('partenaire', 'PAMFCI'));
+        $this->assertSame([22, 25, 26, 27, 28], $reste->pluck('id')->sort()->values()->all());
+        $this->supprimerTraces();
+    }
+
+    public function test_conversion_une_erreur_n_arrete_pas_les_autres(): void
+    {
+        \Illuminate\Support\Carbon::setTestNow('2001-01-02 08:00:00');
+        foreach ([10, 11, 12] as $id) {
+            $this->ancienPret($id);
+        }
+        // Erreur après la création du contrat : tout ce prêt doit être annulé.
+        Contrat::created(fn (Contrat $contrat) => (int) $contrat->pretconnexe === 11 ? throw new \RuntimeException('Panne simulée') : null);
+
+        $this->convertir()->expectsTable(['N° prêt', 'Erreur'], [[11, 'Panne simulée']])->assertExitCode(1)->run();
+
+        $this->assertSame(['10', '12'], Contrat::where('codeproduit', 'loyemp')->orderBy('id')->pluck('pretconnexe')->map('strval')->all());
+        $this->assertSame([10, 12], Assurer::whereNotNull('codecontrat')->pluck('id')->all());
+        $this->supprimerTraces();
+    }
+
+    public function test_conversion_par_lots(): void
+    {
+        foreach (range(10, 16) as $id) {
+            $this->ancienPret($id, ['saisiepar' => 7 + $id % 2]);
+        }
+        Contrat::created(fn (Contrat $contrat) => (int) $contrat->pretconnexe === 10 ? throw new \RuntimeException('Panne simulée') : null);
+        $convertis = fn () => Contrat::where('codeproduit', 'loyemp')->orderBy('id')->pluck('pretconnexe')->map(fn ($id) => (int) $id)->all();
+        $lancer = function (string $heure, string $lot = '--lot=2') {
+            \Illuminate\Support\Carbon::setTestNow("2001-01-03 $heure");
+
+            return $this->artisan("prets:convertir --executer $lot")->expectsConfirmation('Avez-vous sauvegardé la base, et voulez-vous créer ces contrats ?', 'yes');
+        };
+
+        // Un lot par lancement, plus ancien d'abord, commerciaux mélangés ; le prêt en erreur ne bloque pas la suite.
+        $lancer('08:00:00')->expectsOutputToContain('7 prêt(s) à convertir en contrat, étape 1. Ce lancement en traite 2')->expectsOutputToContain('Reste 4')->assertExitCode(1)->run();
+        $this->assertSame([11, 12], $convertis());
+        $lancer('08:01:00')->expectsOutputToContain('Reste 2')->run();
+        $this->assertSame([11, 12, 13, 14], $convertis());
+        $lancer('08:02:00', '')->doesntExpectOutputToContain('Reste')->run(); // 500 par défaut
+        $this->assertSame([11, 12, 13, 14, 15, 16], $convertis());
+
+        foreach (['0', 'abc', '-5', ''] as $lot) {
+            $this->artisan("prets:convertir --executer --lot=$lot")->expectsOutputToContain('nombre entier')->assertExitCode(1)->run();
+        }
+        $this->supprimerTraces();
+    }
+
+    public function test_conversion_arretee_si_tout_echoue(): void
+    {
+        \Illuminate\Support\Carbon::setTestNow('2001-01-04 08:00:00');
+        foreach (range(10, 40) as $id) {
+            $this->ancienPret($id);
+        }
+        $essais = 0;
+        Contrat::creating(function () use (&$essais) {
+            $essais++;
+            throw new \RuntimeException('Base indisponible');
+        });
+
+        $this->convertir()->expectsOutputToContain('20 erreurs de suite')->assertExitCode(1)->run();
+        $this->assertSame([20, 1], [$essais, Contrat::count()]);
+        $this->supprimerTraces();
+    }
 }

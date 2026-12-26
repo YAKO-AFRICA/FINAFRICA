@@ -17,18 +17,19 @@
     
 
     <div class="ms-auto gx-3">
-        <div class="btn-group">
+        <div class="d-flex flex-wrap justify-content-end align-items-center gap-2 text-nowrap">
             @can('modifier-dossier', $contrat)
             @include('signature._lien', ['dossier' => \App\Support\Dossier::contrat($contrat)])
             @if (!in_array($contrat->etape, [2, 3]))
+            <a href="{{ route('prod.edit', $contrat->id) }}" class="btn btn-primary p-1 px-3 border-1 text-center"><i class="bx bxs-edit"></i> Modifier</a>
             <form action="{{ route('prod.transmettreContrat', $contrat->id)}}" method="post" class="submitForm">
                 @csrf
-                <button type="submit" class="btn btn-primary p-1 border-1 text-center"> Transmettre</button>
+                <button type="submit" class="btn btn-primary p-1 px-3 border-1 text-center"> Transmettre</button>
             </form>
             @endif
             @endcan
 
-            <button class="btn btn-primary mx-4 border-1 text-center" style="font-size: 12px">
+            <button class="btn btn-primary p-1 px-3 border-1 text-center">
                 <a class="text-decoration-none" href="{{ route('prod.generate.bulletin', $contrat->id) }}" target="_blank">
                     <i class="bx bx-download" title="Télécharger le bulletin"></i> Imprimer le bulletin
                 </a>
@@ -37,6 +38,9 @@
     </div>
 </div>
 <!--end breadcrumb-->
+@if (session('avertissement'))
+    <div class="alert alert-warning" role="alert">{{ session('avertissement') }}</div>
+@endif
 <div id="stepper1" class="bs-stepper">
     <div class="card">
         <div class="card-header">

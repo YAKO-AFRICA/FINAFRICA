@@ -102,6 +102,16 @@ class Dossier
             : in_array((int) $this->modele->etat, [2, 3, 4], true);
     }
 
+    /** Raison pour laquelle le dossier ne se modifie plus, ou null. */
+    public function refusModification(): ?string
+    {
+        return match (true) {
+            ! $this->estTransmis() => null,
+            ! $this->aUnContrat() && (int) $this->modele->etat === 4 => 'Ce prêt a été rejeté. Il ne peut plus être modifié.',
+            default => 'Ce contrat est déjà transmis. Il ne peut plus être modifié.',
+        };
+    }
+
     public function appartientA(int|string|null $idMembre): bool
     {
         return $idMembre !== null && (string) $this->modele->saisiepar === (string) $idMembre;

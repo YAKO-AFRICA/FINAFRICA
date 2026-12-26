@@ -17,18 +17,19 @@
     
 
     <div class="ms-auto gx-3">
-        <div class="btn-group">
+        <div class="d-flex flex-wrap justify-content-end align-items-center gap-2 text-nowrap">
             @can('modifier-dossier', $pret)
             @include('signature._lien', ['dossier' => \App\Support\Dossier::pret($pret)])
             @if (!\App\Support\Dossier::pret($pret)->estTransmis())
+            <a href="{{ route('epret.edit', $pret->id) }}" class="btn btn-primary p-1 px-3 border-1 text-center"><i class="bx bxs-edit"></i> Modifier</a>
             <form action="{{ route('epret.transmettrePret', $pret->id)}}" method="post" class="submitForm">
                 @csrf
-                <button type="submit" class="btn btn-primary p-1 border-1 text-center"> Transmettre</button>
+                <button type="submit" class="btn btn-primary p-1 px-3 border-1 text-center"> Transmettre</button>
             </form>
             @endif
             @endcan
 
-            <button class="btn btn-primary mx-4 border-1 text-center" style="font-size: 12px">
+            <button class="btn btn-primary p-1 px-3 border-1 text-center">
                 <a class="text-decoration-none" href="{{ route('epret.printLoanBia', $pret->id) }}" target="_blank">
                     <i class="bx bx-download" title="Télécharger le bulletin"></i>Télécharger le bulletin
                 </a>
@@ -37,6 +38,9 @@
     </div>
 </div>
 <!--end breadcrumb-->
+@if (session('avertissement'))
+    <div class="alert alert-warning" role="alert">{{ session('avertissement') }}</div>
+@endif
 <div id="stepper1" class="bs-stepper">
     <div class="card">
         <div class="card-header">

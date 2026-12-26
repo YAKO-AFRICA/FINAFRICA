@@ -1,6 +1,10 @@
 {{-- Filtres communs à « Mes propositions » et au rapport. $action, $filtre, $produits ; $agents et $extraction facultatifs. --}}
 <form method="GET" action="{{ $action }}" class="row g-3 align-items-end mb-4" id="filtres">
-    <div class="col-12 col-md-6 col-xl-3">
+    <div class="col-12 col-md-6 col-xl-2">
+        <label for="numero" class="form-label">N° contrat ou prêt</label>
+        <input type="search" id="numero" name="numero" class="form-control" value="{{ $filtre->numero }}" placeholder="Numéro exact" inputmode="numeric" pattern="\s*[0-9]+\s*" title="Chiffres uniquement" autocomplete="off">
+    </div>
+    <div class="col-12 col-md-6 col-xl-2">
         <label for="produit" class="form-label">Produit</label>
         <select id="produit" name="produit" class="form-select">
             <option value="">Tous les produits</option>
@@ -13,7 +17,7 @@
             @endif
         </select>
     </div>
-    <div class="col-12 col-md-6 col-xl-3">
+    <div class="col-12 col-xl-2">
         <label for="souscripteur" class="form-label">Souscripteur</label>
         <input type="search" id="souscripteur" name="souscripteur" class="form-control" value="{{ $filtre->souscripteur }}" placeholder="Nom ou prénom">
     </div>
