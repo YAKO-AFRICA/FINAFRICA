@@ -360,4 +360,41 @@ class PretTest extends TestCase
         $this->assertSame([20, 1], [$essais, Contrat::count()]);
         $this->supprimerTraces();
     }
+
+    public function test_transmission_directe_d_un_ancien_pret(): void
+    {
+        $this->ancienPret(10);
+        $this->ancienPret(11, ['etat' => 4]);
+        $this->get('/production/index')->assertOk()->assertSee('/epret/trans-pret/10')->assertDontSee('/epret/trans-pret/11');
+        $this->get('/epret/show/10')->assertOk()->assertSee('/epret/trans-pret/10');
+
+        // Refus : rien n'est créé, le prêt reste dans la liste. Un seul document ne suffit pas.
+        foreach ([[], ["Pièce d'identité (recto verso)"]] as $documents) {
+            foreach ($documents as $libelle) {
+                TblDocument::create(['codePret' => 10, 'libelle' => $libelle, 'filename' => 'a.pdf']);
+            }
+            $message = $this->post('/epret/trans-pret/10')->assertJson(['type' => 'error'])->json('message');
+            $this->assertStringContainsString('Bulletin signé', $message);
+            $this->assertSame([50], Contrat::pluck('id')->all());
+            $this->assertSame('1', (string) Pret::find(10)->etat);
+        }
+
+        // Garantie Yako sans bénéficiaire : refusé aussi, sans rien créer.
+        TblDocument::create(['codePret' => 10, 'libelle' => 'Bulletin signé', 'filename' => 'b.pdf']);
+        Pret::where('id', 10)->update(['primeobseque' => 5000]);
+        $this->post('/epret/trans-pret/10')->assertJson(['type' => 'error', 'message' => Pret::BENEFICIAIRE_YAKO_ABSENT]);
+        $this->assertSame(1, Contrat::count());
+
+        // Dossier complet : contrat créé et transmis en une fois.
+        Pret::where('id', 10)->update(['primeobseque' => 0]);
+        $this->post('/epret/trans-pret/10')->assertJson(['type' => 'success']);
+        $contrat = Pret::find(10)->contrat;
+        $this->assertSame(['2', '7', '2'], [(string) $contrat->etape, (string) $contrat->transmispar, (string) Pret::find(10)->etat]);
+        $this->assertNotNull($contrat->transmisle);
+        $this->assertSame([(string) $contrat->id], TblDocument::pluck('codecontrat')->map(fn ($id) => (string) $id)->unique()->values()->all());
+
+        $this->post('/epret/trans-pret/10')->assertJson(['type' => 'error', 'message' => 'Ce dossier est déjà transmis.']);
+        $this->assertSame(2, Contrat::count());
+        $this->get('/production/index')->assertDontSee('/epret/trans-pret/10');
+    }
 }

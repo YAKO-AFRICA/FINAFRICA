@@ -61,7 +61,7 @@ class DossierDocumentService
 
         $manquantes = $this->piecesManquantes($dossier);
 
-        return $manquantes ? 'Transmission impossible. Il manque : ' . implode(', ', $manquantes) . '.' : null;
+        return $manquantes ? 'Transmission impossible. Il manque : ' . implode(', ', $manquantes) . '. Ajoutez ces documents dans « Signature et pièces ».' : null;
     }
 
     public function document(Dossier $dossier, string $libelle): ?TblDocument

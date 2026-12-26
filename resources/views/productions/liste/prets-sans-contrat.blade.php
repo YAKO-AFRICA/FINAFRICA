@@ -1,4 +1,4 @@
-{{-- Anciens prêts non transmis : leur contrat est créé quand l'agent ouvre la page de signature. --}}
+{{-- Anciens prêts non transmis : leur contrat est créé à la transmission, ou quand l'agent ouvre la page de signature. --}}
 @if ($pretsSansContrat->isNotEmpty())
     <details class="card" id="prets-sans-contrat" {{ $filtre->numero !== null ? 'open' : '' }}>
         <summary class="card-body">{{ $pretsSansContrat->count() }} ancien{{ $pretsSansContrat->count() > 1 ? 's prêts' : ' prêt' }} non transmis, encore sans contrat</summary>
@@ -19,6 +19,9 @@
                                         <span class="ms-3 text-muted" title="Un prêt rejeté ne peut plus être modifié"><i class='bx bxs-lock-alt'></i></span>
                                     @elseif (! ($rapport ?? false))
                                         <a href="{{ route('epret.edit', $pret->id) }}" class="ms-3" title="Modifier"><i class='bx bxs-edit'></i></a>
+                                        <a class="deleteConfirmation ms-3" title="Transmettre" style="cursor: pointer" data-id="{{ $pret->id }}" data-token="{{ csrf_token() }}"
+                                            data-url="{{ route('epret.transmettrePret', $pret->id) }}" data-title="Transmettre le prêt {{ $pret->id }} ?"
+                                            data-message="Son contrat sera créé et transmis. Il ne pourra plus être modifié."><i class='bx bxs-send'></i></a>
                                         @include('productions.liste.supprimer-pret')
                                     @endif
                                 </div>

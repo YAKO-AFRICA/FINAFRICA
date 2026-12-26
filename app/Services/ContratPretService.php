@@ -92,12 +92,13 @@ class ContratPretService
                 return 'Ce dossier est déjà transmis.';
             }
 
-            $contrat = $this->synchroniser($pret);
-            $dossier = Dossier::contrat($contrat);
-
-            if ($refus = $this->documents->refusTransmission($dossier)) {
+            // Contrôle avant toute écriture : un refus ne crée pas le contrat d'un ancien prêt.
+            if ($refus = $this->documents->refusTransmission(Dossier::pret($pret))) {
                 return $refus;
             }
+
+            $contrat = $this->synchroniser($pret);
+            $dossier = Dossier::contrat($contrat);
 
             Contrat::where('id', $contrat->id)->update([
                 'etape' => 2,
